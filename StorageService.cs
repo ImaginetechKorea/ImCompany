@@ -56,12 +56,31 @@ public class DataPaths
         Guard.Require(!Path.IsPathRooted(relative) && path.StartsWith(Root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase), "허용되지 않은 파일 경로입니다."); return path;
     }
 }
-public record AppSettings(string CompanyName = "ImCompany", string BusinessNumber = "", string Address = "", string Phone = "", TaxPolicy? DefaultPolicy = null, string AiEndpoint = "", string AiModel = "", bool AiDraftsEnabled = false, bool McpEnabled = false, int MaxAttachmentMb = 50, string AiConnectionMode = "Auto", string ChatGptModel = "");
+public record DepositAccount(string BankName, string AccountNumber, string Nickname = "")
+{
+    public static string ValidateNumber(string? value)
+    {
+        var number = Guard.Text(value ?? "", 50);
+        Guard.Require(number.Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(number, @"^[0-9]+(?:[- ][0-9]+)*$"), "계좌번호는 숫자, 하이픈, 공백으로 입력해 주세요.");
+        return number;
+    }
+}
+
+public record AppSettings(string CompanyName = "ImCompany", string BusinessNumber = "", string Address = "", string Phone = "", TaxPolicy? DefaultPolicy = null, string AiEndpoint = "", string AiModel = "", bool AiDraftsEnabled = false, bool McpEnabled = false, int MaxAttachmentMb = 50, string AiConnectionMode = "Auto", string ChatGptModel = "", DepositAccount[]? DepositAccounts = null);
 public class SettingsStore(DataPaths paths)
 {
     public AppSettings Read() => File.Exists(paths.Resolve("settings.json")) ? BusinessService.Deserialize<AppSettings>(File.ReadAllText(paths.Resolve("settings.json"))) : new(DefaultPolicy: new());
     public void Save(AppSettings settings)
     {
+        var accounts = new HashSet<(string, string)>();
+        foreach (var account in settings.DepositAccounts ?? [])
+        {
+            var bank = Guard.Text(account.BankName ?? "", 80);
+            var number = DepositAccount.ValidateNumber(account.AccountNumber);
+            Guard.Text(account.Nickname ?? "", 80);
+            Guard.Require(bank != "" && number != "", "은행과 계좌번호를 입력해 주세요.");
+            Guard.Require(accounts.Add((bank, number.Replace("-", "").Replace(" ", ""))), "이미 등록한 통장입니다.");
+        }
         Guard.Require(settings.MaxAttachmentMb is >= 1 and <= 50, "첨부 크기는 1~50MB로 설정해 주세요.");
         Guard.Require(settings.AiConnectionMode is "Auto" or "ChatGpt" or "Api", "AI 연결 방식을 확인해 주세요.");
         if (settings.AiEndpoint != "") Guard.Require(Uri.TryCreate(settings.AiEndpoint, UriKind.Absolute, out var uri) && uri.Scheme == "https" && string.IsNullOrEmpty(uri.UserInfo) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment), "AI 주소는 자격 증명이나 쿼리가 없는 HTTPS 주소여야 합니다.");

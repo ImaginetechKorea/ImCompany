@@ -8,8 +8,8 @@ public record DocumentInput(long CustomerId, string ProjectName, DateOnly Date, 
 public record TaxDocumentInput(bool ConfirmedSales, long? ExpectedVatAmount, long? ExpectedTotalAmount, string SupplierBusinessNumber = "", string RecipientBusinessNumber = "", bool Issued = false, DateOnly? TaxInvoiceDate = null, string TaxApprovalNo = "");
 public record InvoiceInput(long OrderId, string InvoiceType, DateOnly Date, DateOnly? DueDate, long? Amount, decimal? Percentage, int ExpectedVersion, string IdempotencyKey, TaxDocumentInput? TaxDocument = null);
 public record InvoiceUpdateInput(string InvoiceType, DateOnly Date, DateOnly? DueDate, long SupplyAmount, int ExpectedVersion, string IdempotencyKey, string Reason);
-public record PaymentInput(long CustomerId, DateOnly Date, long Amount, string BankName = "", string Reference = "", string Memo = "", string? IdempotencyKey = null, long? OrderId = null);
-public record PaymentUpdateInput(long? OrderId, DateOnly Date, long Amount, string BankName, string Reference, string Memo, int ExpectedVersion, string IdempotencyKey);
+public record PaymentInput(long CustomerId, DateOnly Date, long Amount, string BankName = "", string Reference = "", string Memo = "", string? IdempotencyKey = null, long? OrderId = null, string AccountNumber = "");
+public record PaymentUpdateInput(long? OrderId, DateOnly Date, long Amount, string BankName, string Reference, string Memo, int ExpectedVersion, string IdempotencyKey, string? AccountNumber = null);
 public record PaymentProjectInput(long OrderId, int ExpectedVersion, string IdempotencyKey);
 public record AllocationInput(long PaymentId, long InvoiceId, long Amount, int ExpectedVersion, int InvoiceVersion, string IdempotencyKey);
 public record OrderDetailsInput(DateOnly? DeliveryDate, string CustomerPONo, string PaymentTermsJson, string Memo, int ExpectedVersion, string? ProjectName = null);
@@ -223,7 +223,7 @@ public class BusinessService(AppDb db, WriteGate gate, ActorContext actor, Setti
         var customer = Guard.Found(await db.Customers.FindAsync(input.CustomerId));
         if (input.OrderId is long orderId) { var target = Guard.Found(await db.Orders.FindAsync(orderId)); Guard.Require(target.Status == "Open" && target.CustomerId == customer.Id, "진행 중인 같은 거래처의 프로젝트를 선택해 주세요."); var financial = await Financial(orderId); Guard.Require(input.Amount <= financial.TotalRemaining, "입금액이 프로젝트의 남은 계약금액을 초과합니다."); }
         Guard.Require(input.Amount is > 0 and <= MoneyCalculator.MaxMoney, "입금액은 양수 원 단위로 입력해 주세요.");
-        var row = new Payment { OrderId = input.OrderId, Status = "Confirmed", CustomerId = input.CustomerId, Date = input.Date, Amount = input.Amount, BankName = Guard.Text(input.BankName), Reference = Guard.Text(input.Reference), Memo = Guard.Text(input.Memo, 5000) }; db.Payments.Add(row); if (input.OrderId is long selectedOrder) Touch(Guard.Found(await db.Orders.FindAsync(selectedOrder))); await db.SaveChangesAsync(); Audit(row, "Create"); if (input.IdempotencyKey != null) Receipt(input.IdempotencyKey, "CreatePayment", row.Id); if (input.OrderId is long targetId) await AutoCloseWhenSettled(Guard.Found(await db.Orders.FindAsync(targetId))); return row;
+        var row = new Payment { OrderId = input.OrderId, Status = "Confirmed", CustomerId = input.CustomerId, Date = input.Date, Amount = input.Amount, BankName = Guard.Text(input.BankName), AccountNumber = DepositAccount.ValidateNumber(input.AccountNumber), Reference = Guard.Text(input.Reference), Memo = Guard.Text(input.Memo, 5000) }; db.Payments.Add(row); if (input.OrderId is long selectedOrder) Touch(Guard.Found(await db.Orders.FindAsync(selectedOrder))); await db.SaveChangesAsync(); Audit(row, "Create"); if (input.IdempotencyKey != null) Receipt(input.IdempotencyKey, "CreatePayment", row.Id); if (input.OrderId is long targetId) await AutoCloseWhenSettled(Guard.Found(await db.Orders.FindAsync(targetId))); return row;
     });
     public Task<Payment> UpdatePayment(long id, PaymentUpdateInput input) => Write(async () =>
     {
@@ -250,6 +250,7 @@ public class BusinessService(AppDb db, WriteGate gate, ActorContext actor, Setti
         SalesOrder? previous = null;
         if (payment.OrderId is long previousId) { previous = Guard.Found(await db.Orders.FindAsync(previousId)); Guard.Require(previous.Status == "Open", "종료된 수주를 먼저 재개해 주세요."); }
         var old = Serialize(payment); payment.OrderId = input.OrderId; payment.Date = input.Date; payment.Amount = input.Amount;
+        if (input.AccountNumber != null) payment.AccountNumber = DepositAccount.ValidateNumber(input.AccountNumber);
         payment.BankName = Guard.Text(input.BankName ?? ""); payment.Reference = Guard.Text(input.Reference ?? ""); payment.Memo = Guard.Text(input.Memo ?? "", 5000);
         payment.Status = "Confirmed"; Touch(payment); if (previous != null) Touch(previous); if (target != null && previous?.Id != target.Id) Touch(target);
         Audit(payment, "Update", old); Receipt(input.IdempotencyKey, "UpdatePayment", id); if (target != null) await AutoCloseWhenSettled(target); return payment;

@@ -84,6 +84,7 @@ public class Payment : Record
     public DateOnly Date { get; set; }
     public long Amount { get; set; }
     public string BankName { get; set; } = "";
+    public string AccountNumber { get; set; } = "";
     public string AccountMasked { get; set; } = "";
     public string Reference { get; set; } = "";
     public string Status { get; set; } = "Draft";

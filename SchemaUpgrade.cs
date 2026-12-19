@@ -12,6 +12,12 @@ public static class SchemaUpgrade
         command.CommandText = "PRAGMA table_info(Customers)"; bool exists = false; using (var reader = command.ExecuteReader()) while (reader.Read()) if (reader.GetString(1) == "IsPreferred") exists = true;
         if (!exists) { command.CommandText = "ALTER TABLE Customers ADD COLUMN IsPreferred INTEGER NOT NULL DEFAULT 0"; command.ExecuteNonQuery(); }
         command.CommandText = "PRAGMA table_info(Payments)"; bool hasOrder = false; using (var reader = command.ExecuteReader()) while (reader.Read()) if (reader.GetString(1) == "OrderId") hasOrder = true;
+        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('Payments') WHERE name='AccountNumber'";
+        if (Convert.ToInt32(command.ExecuteScalar()) == 0)
+        {
+            command.CommandText = "ALTER TABLE Payments ADD COLUMN AccountNumber TEXT NOT NULL DEFAULT ''";
+            command.ExecuteNonQuery();
+        }
         if (!hasOrder) { command.CommandText = "ALTER TABLE Payments ADD COLUMN OrderId INTEGER NULL REFERENCES Orders(Id)"; command.ExecuteNonQuery(); }
         command.CommandText = """
             CREATE TABLE IF NOT EXISTS Assets (Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, Version INTEGER NOT NULL, CreatedAtUtc TEXT NOT NULL, UpdatedAtUtc TEXT NOT NULL, Name TEXT NOT NULL, Category TEXT NOT NULL, Model TEXT NOT NULL, SerialNumber TEXT NOT NULL, PurchaseDate TEXT NULL, PurchaseAmount INTEGER NOT NULL, Location TEXT NOT NULL, Custodian TEXT NOT NULL, Status TEXT NOT NULL, OrderId INTEGER NULL, Memo TEXT NOT NULL);
