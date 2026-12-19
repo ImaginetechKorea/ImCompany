@@ -41,6 +41,8 @@ public class PurchaseBill : Record
 }
 public class PurchaseDisbursement : Record
 {
+    public string BankName { get; set; } = "";
+    public string AccountNumber { get; set; } = "";
     public long PurchaseOrderId { get; set; }
     public DateOnly Date { get; set; }
     public long Amount { get; set; }
@@ -52,7 +54,7 @@ public record PurchaseOrderInput(long SupplierId, long? SalesOrderId, string Tit
 public record PurchaseReceiptLine(int ItemIndex, decimal Quantity);
 public record PurchaseReceiptInput(DateOnly Date, List<PurchaseReceiptLine> Items, string Memo, int ExpectedVersion, string IdempotencyKey);
 public record PurchaseBillInput(DateOnly Date, DateOnly? DueDate, long SupplyAmount, long VatAmount, string Reference, string Memo, int ExpectedVersion, string IdempotencyKey);
-public record PurchaseDisbursementInput(DateOnly Date, long Amount, string Reference, string Memo, int ExpectedVersion, string IdempotencyKey);
+public record PurchaseDisbursementInput(DateOnly Date, long Amount, string Reference, string Memo, int ExpectedVersion, string IdempotencyKey, string BankName = "", string AccountNumber = "");
 public record PurchaseTotals(long PurchaseOrderId, long Ordered, long Billed, long Paid, long Unbilled, long Payable, long Remaining);
 
 public class PurchaseService(AppDb db, BusinessService business, ActorContext actor)
@@ -119,7 +121,7 @@ public class PurchaseService(AppDb db, BusinessService business, ActorContext ac
     {
         UserOnly(); await Key(input.IdempotencyKey, "PurchasePayment"); var po = await Open(id, input.ExpectedVersion);
         Guard.Require(input.Date != default, "지급일을 입력해 주세요."); Guard.Require(input.Amount > 0 && input.Amount <= MoneyCalculator.MaxMoney, "지급 금액을 확인해 주세요."); var totals = await Totals(id); Guard.Require(input.Amount <= totals.Remaining, "지급액이 발주 잔액을 초과합니다.");
-        var row = new PurchaseDisbursement { PurchaseOrderId = id, Date = input.Date, Amount = input.Amount, Reference = Guard.Text(input.Reference ?? ""), Memo = Guard.Text(input.Memo ?? "", 5000) }; db.PurchaseDisbursements.Add(row); Touch(po); await db.SaveChangesAsync(); business.Audit(row, "Create"); Receipt(input.IdempotencyKey, "PurchasePayment", row.Id); return row;
+        var row = new PurchaseDisbursement { BankName = Guard.Text(input.BankName ?? "", 80), AccountNumber = DepositAccount.ValidateNumber(input.AccountNumber), PurchaseOrderId = id, Date = input.Date, Amount = input.Amount, Reference = Guard.Text(input.Reference ?? ""), Memo = Guard.Text(input.Memo ?? "", 5000) }; db.PurchaseDisbursements.Add(row); Touch(po); await db.SaveChangesAsync(); business.Audit(row, "Create"); Receipt(input.IdempotencyKey, "PurchasePayment", row.Id); return row;
     });
     public Task<Record> Cancel(string kind, long id, CommandMeta meta) => business.Write<Record>(async () =>
     {

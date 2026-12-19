@@ -6,7 +6,8 @@
     <RootNamespace>ImOrder</RootNamespace>
     <AssemblyName>ImCompany</AssemblyName>
     <Product>ImCompany</Product>
-    <Version>1.2.4</Version>
+    <ApplicationIcon>wwwroot/favicon.ico</ApplicationIcon>
+    <Version>1.2.5</Version>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;publish*/**;data/**;github-ready/**</DefaultItemExcludes>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>

@@ -30,6 +30,13 @@ public static class SchemaUpgrade
             CREATE INDEX IF NOT EXISTS IX_PurchaseBills_PurchaseOrderId ON PurchaseBills(PurchaseOrderId);
             CREATE INDEX IF NOT EXISTS IX_PurchaseDisbursements_PurchaseOrderId ON PurchaseDisbursements(PurchaseOrderId);
             """; command.ExecuteNonQuery();
+        foreach (var column in new[] { "BankName", "AccountNumber" })
+        {
+            command.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('PurchaseDisbursements') WHERE name='{column}'";
+            if (Convert.ToInt32(command.ExecuteScalar()) != 0) continue;
+            command.CommandText = $"ALTER TABLE PurchaseDisbursements ADD COLUMN {column} TEXT NOT NULL DEFAULT ''";
+            command.ExecuteNonQuery();
+        }
         var assetColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase); command.CommandText = "PRAGMA table_info(Assets)";
         using (var reader = command.ExecuteReader()) while (reader.Read()) assetColumns.Add(reader.GetString(1));
         foreach (var (name, declaration) in new[] { ("DepreciationStartDate", "TEXT NULL"), ("UsefulLifeYears", "INTEGER NULL"), ("ResidualValue", "INTEGER NOT NULL DEFAULT 0"), ("DepreciationMethod", "TEXT NOT NULL DEFAULT 'None'"), ("ImmediateExpenseAmount", "INTEGER NULL"), ("DepreciationRateBps", "INTEGER NULL"), ("Vendor", "TEXT NOT NULL DEFAULT ''"), ("EvidenceType", "TEXT NOT NULL DEFAULT ''"), ("TotalPaid", "INTEGER NULL"), ("SupplyValue", "INTEGER NULL"), ("VatValue", "INTEGER NULL"), ("InputVatDeductible", "INTEGER NULL"), ("BusinessUseBps", "INTEGER NULL") })
